@@ -35,38 +35,64 @@ jobs:
           docker compose ps
 
       - name: Verify containers are running
-        shell: cmd
+        shell: C:\Program Files\Git\bin\bash.exe {0}
         run: |
-          for /f "tokens=*" %%i in ('docker compose ps') do echo %%i | findstr "Up" >nul
-          if %errorlevel%==0 (
-            echo All containers are running
-          ) else (
-            echo Containers failed to start
-            docker compose logs
-            exit /b 1
-          )
+          echo "Waiting for containers to be fully ready..."
+          for i in {1..12}; do
+            if docker compose ps | grep -q "Up"; then
+              echo "All containers are running"
+              exit 0
+            fi
+            echo "Waiting for containers... ($i/12)"
+            sleep 5
+          done
+          
+          echo "Containers failed to start in time"
+          docker compose logs
+          exit 1
 
       - name: Run application tests
-        shell: cmd
+        shell: C:\Program Files\Git\bin\bash.exe {0}
+        env:
+          SECRET_APP_PORT: ${{ secrets.APP_PORT }}
+          SECRET_DB_USER: ${{ secrets.DB_USER }}
+          SECRET_DB_NAME: ${{ secrets.DB_NAME }}
         run: |
-          echo 1. Testing application and database connectivity...
-          curl.exe -f http://localhost:${{ secrets.APP_PORT }}/health || exit /b 1
+          echo "1. Waiting for Database to be ready..."
+          # Ждем до 30 секунд, пока PostgreSQL не будет готов принимать подключения
+          for i in {1..10}; do
+            if docker compose exec -T db pg_isready -U $SECRET_DB_USER > /dev/null 2>&1; then
+              echo "✅ Database is ready!"
+              break
+            fi
+            echo "Waiting for DB... ($i/10)"
+            sleep 3
+          done
+
+          echo "2. Testing application and database connectivity..."
+          # Проверяем health-check приложения
+          if curl.exe -f http://localhost:$SECRET_APP_PORT/health; then
+            echo "✅ Web application is healthy"
+          else
+            echo "❌ Web application health check failed"
+            exit 1
+          fi
           
-          echo 2. Testing data consistency...
-          for /f "tokens=*" %%a in ('docker compose exec -T db psql -U ${{ secrets.DB_USER }} -d ${{ secrets.DB_NAME }} -t -c "SELECT COUNT(*) FROM items;"') do set DB_COUNT=%%a
-          set DB_COUNT=%DB_COUNT: =%
+          echo "3. Testing data consistency..."
+          # Получаем данные из БД напрямую
+          DB_COUNT=$(docker compose exec -T db psql -U $SECRET_DB_USER -d $SECRET_DB_NAME -t -c "SELECT COUNT(*) FROM items;" | tr -d ' ')
+          # Получаем данные из API приложения
+          WEB_COUNT=$(curl.exe -s http://localhost:$SECRET_APP_PORT/api/items/count | tr -d ' ')
           
-          for /f "tokens=*" %%b in ('curl.exe -s http://localhost:${{ secrets.APP_PORT }}/api/items/count') do set WEB_COUNT=%%b
+          echo "Database count: $DB_COUNT"
+          echo "Web API count: $WEB_COUNT"
           
-          echo Database count: %DB_COUNT%
-          echo Web API count: %WEB_COUNT%
-          
-          if "%DB_COUNT%"=="%WEB_COUNT%" (
-            echo Data consistency test passed!
-          ) else (
-            echo Data consistency test failed!
-            exit /b 1
-          )
+          if [ "$DB_COUNT" = "$WEB_COUNT" ]; then
+            echo "✅ Data consistency test passed!"
+          else
+            echo "❌ Data consistency test failed!"
+            exit 1
+          fi
 
       - name: Upload artifacts
         if: always()

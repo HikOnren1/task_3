@@ -15,25 +15,15 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Create .env file from secrets
-        shell: C:\Program Files\Git\bin\bash.exe {0}
-        env:
-          SECRET_DB_HOST: ${{ secrets.DB_HOST }}
-          SECRET_DB_PORT: ${{ secrets.DB_PORT }}
-          SECRET_DB_NAME: ${{ secrets.DB_NAME }}
-          SECRET_DB_USER: ${{ secrets.DB_USER }}
-          SECRET_DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-          SECRET_APP_PORT: ${{ secrets.APP_PORT }}
+        shell: powershell
         run: |
-          echo "Creating .env file from GitHub Secrets..."
-          cat > .env << EOF
-          DB_HOST=$SECRET_DB_HOST
-          DB_PORT=$SECRET_DB_PORT
-          DB_NAME=$SECRET_DB_NAME
-          DB_USER=$SECRET_DB_USER
-          DB_PASSWORD=$SECRET_DB_PASSWORD
-          APP_PORT=$SECRET_APP_PORT
-          COMPOSE_PROJECT_NAME=myapp
-          EOF
+          "DB_HOST=${{ secrets.DB_HOST }}" | Out-File -FilePath .env -Encoding utf8
+          "DB_PORT=${{ secrets.DB_PORT }}" | Out-File -FilePath .env -Encoding utf8 -Append
+          "DB_NAME=${{ secrets.DB_NAME }}" | Out-File -FilePath .env -Encoding utf8 -Append
+          "DB_USER=${{ secrets.DB_USER }}" | Out-File -FilePath .env -Encoding utf8 -Append
+          "DB_PASSWORD=${{ secrets.DB_PASSWORD }}" | Out-File -FilePath .env -Encoding utf8 -Append
+          "APP_PORT=${{ secrets.APP_PORT }}" | Out-File -FilePath .env -Encoding utf8 -Append
+          "COMPOSE_PROJECT_NAME=myapp" | Out-File -FilePath .env -Encoding utf8 -Append
           echo ".env file created successfully"
 
       - name: Deploy with Docker Compose

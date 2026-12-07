@@ -35,64 +35,58 @@ jobs:
           docker compose ps
 
       - name: Verify containers are running
-        shell: C:\Program Files\Git\bin\bash.exe {0}
+        shell: powershell
         run: |
-          echo "Waiting for containers to be fully ready..."
-          for i in {1..12}; do
-            if docker compose ps | grep -q "Up"; then
-              echo "All containers are running"
+          Write-Host "Waiting for containers to be fully ready..."
+          for ($i=1; $i -le 12; $i++) {
+            $status = docker compose ps
+            if ($status -match "Up") {
+              Write-Host "✅ All containers are running"
               exit 0
-            fi
-            echo "Waiting for containers... ($i/12)"
-            sleep 5
-          done
+            }
+            Write-Host "Waiting for containers... ($i/12)"
+            Start-Sleep -Seconds 5
+          }
           
-          echo "Containers failed to start in time"
+          Write-Host "❌ Containers failed to start in time"
           docker compose logs
           exit 1
 
       - name: Run application tests
-        shell: C:\Program Files\Git\bin\bash.exe {0}
+        shell: powershell
         env:
           SECRET_APP_PORT: ${{ secrets.APP_PORT }}
           SECRET_DB_USER: ${{ secrets.DB_USER }}
           SECRET_DB_NAME: ${{ secrets.DB_NAME }}
         run: |
-          echo "1. Waiting for Database to be ready..."
-          # Ждем до 30 секунд, пока PostgreSQL не будет готов принимать подключения
-          for i in {1..10}; do
-            if docker compose exec -T db pg_isready -U $SECRET_DB_USER > /dev/null 2>&1; then
-              echo "✅ Database is ready!"
+          Write-Host "1. Waiting for Database..."
+          for ($i=1; $i -le 10; $i++) {
+            docker compose exec -T db pg_isready -U $env:SECRET_DB_USER *> $null
+            if ($LASTEXITCODE -eq 0) {
+              Write-Host "✅ DB is ready!"
               break
-            fi
-            echo "Waiting for DB... ($i/10)"
-            sleep 3
-          done
+            }
+            Write-Host "Waiting for DB... ($i/10)"
+            Start-Sleep -Seconds 3
+          }
 
-          echo "2. Testing application and database connectivity..."
-          # Проверяем health-check приложения
-          if curl.exe -f http://localhost:$SECRET_APP_PORT/health; then
-            echo "✅ Web application is healthy"
-          else
-            echo "❌ Web application health check failed"
+          Write-Host "2. Testing application health..."
+          curl.exe -f "http://localhost:$env:SECRET_APP_PORT/health"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          
+          Write-Host "3. Testing data consistency..."
+          $DB_COUNT = (docker compose exec -T db psql -U $env:SECRET_DB_USER -d $env:SECRET_DB_NAME -t -c "SELECT COUNT(*) FROM items;" | Out-String).Trim()
+          $WEB_COUNT = (curl.exe -s "http://localhost:$env:SECRET_APP_PORT/api/items/count" | Out-String).Trim()
+          
+          Write-Host "Database count: $DB_COUNT"
+          Write-Host "Web API count: $WEB_COUNT"
+          
+          if ($DB_COUNT -eq $WEB_COUNT) {
+            Write-Host "✅ Data consistency passed!"
+          } else {
+            Write-Host "❌ Data consistency failed!"
             exit 1
-          fi
-          
-          echo "3. Testing data consistency..."
-          # Получаем данные из БД напрямую
-          DB_COUNT=$(docker compose exec -T db psql -U $SECRET_DB_USER -d $SECRET_DB_NAME -t -c "SELECT COUNT(*) FROM items;" | tr -d ' ')
-          # Получаем данные из API приложения
-          WEB_COUNT=$(curl.exe -s http://localhost:$SECRET_APP_PORT/api/items/count | tr -d ' ')
-          
-          echo "Database count: $DB_COUNT"
-          echo "Web API count: $WEB_COUNT"
-          
-          if [ "$DB_COUNT" = "$WEB_COUNT" ]; then
-            echo "✅ Data consistency test passed!"
-          else
-            echo "❌ Data consistency test failed!"
-            exit 1
-          fi
+          }
 
       - name: Upload artifacts
         if: always()

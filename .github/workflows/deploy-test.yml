@@ -35,22 +35,21 @@ jobs:
           docker compose ps
 
       - name: Verify containers are running
-        shell: powershell
+        shell: cmd
         run: |
-          Write-Host "Waiting for containers to be fully ready..."
-          for ($i=1; $i -le 12; $i++) {
-            $status = docker compose ps
-            if ($status -match "Up") {
-              Write-Host "✅ All containers are running"
-              exit 0
-            }
-            Write-Host "Waiting for containers... ($i/12)"
-            Start-Sleep -Seconds 5
-          }
-          
-          Write-Host "❌ Containers failed to start in time"
+          echo Waiting for containers to be fully ready...
+          for /l %%i in (1,1,12) do (
+            docker compose ps | findstr "Up" >nul
+            if not errorlevel 1 (
+              echo All containers are running
+              exit /b 0
+            )
+            echo Waiting for containers... (%%i/12)
+            timeout /t 5 /nobreak >nul
+          )
+          echo Containers failed to start in time
           docker compose logs
-          exit 1
+          exit /b 1
 
       - name: Run application tests
         shell: powershell

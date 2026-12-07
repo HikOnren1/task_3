@@ -1,13 +1,18 @@
 # Этап 1: Сборка
 FROM golang:1.22-alpine AS builder
 WORKDIR /app
+
+# 1. Сначала копируем файлы модуля
 COPY go.mod ./
-# Если go.sum есть, копируем и его (необязательно, но полезно)
-COPY go.sum* ./ 
-# Эта команда сама подтянет все зависимости и создаст правильный go.sum
-RUN go mod tidy 
+COPY go.sum* ./
+
+# 2. Копируем исходный код
 COPY main.go ./
-# Собираем статический бинарный файл
+
+# 3. Генерируем go.sum и скачиваем зависимости
+RUN go mod tidy
+
+# 4. Собираем бинарник
 RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o main .
 
 # Этап 2: Запуск

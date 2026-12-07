@@ -48,14 +48,14 @@ jobs:
           fi
 
       - name: Run application tests
-        # Критерий 4: Тест приложения, БД и сравнение данных
+        shell: bash
         run: |
           echo "1. Testing application and database connectivity..."
-          curl -f http://localhost:${{ secrets.APP_PORT }}/health || exit 1
+          curl.exe -f http://localhost:${{ secrets.APP_PORT }}/health || exit 1
           
           echo "2. Testing data consistency..."
           DB_COUNT=$(docker compose exec -T db psql -U ${{ secrets.DB_USER }} -d ${{ secrets.DB_NAME }} -t -c "SELECT COUNT(*) FROM items;" | tr -d ' ')
-          WEB_COUNT=$(curl -s http://localhost:${{ secrets.APP_PORT }}/api/items/count)
+          WEB_COUNT=$(curl.exe -s http://localhost:${{ secrets.APP_PORT }}/api/items/count)
           
           echo "Database count: $DB_COUNT"
           echo "Web API count: $WEB_COUNT"

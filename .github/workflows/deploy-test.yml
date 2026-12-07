@@ -27,23 +27,24 @@ jobs:
           echo .env file created successfully
 
       - name: Deploy with Docker Compose
-        # Критерий 2: Запуск docker-compose up -d
+        shell: cmd
         run: |
           docker compose up -d --build
           echo "Waiting for services to start..."
-          sleep 20
+          timeout /t 20 /nobreak
           docker compose ps
 
       - name: Verify containers are running
-        # Критерий 2: Проверка, что контейнеры работают
+        shell: cmd
         run: |
-          if docker compose ps | grep -q "Up"; then
-            echo "All containers are running"
-          else
-            echo "Containers failed to start"
+          for /f "tokens=*" %%i in ('docker compose ps') do echo %%i | findstr "Up" >nul
+          if %errorlevel%==0 (
+            echo All containers are running
+          ) else (
+            echo Containers failed to start
             docker compose logs
-            exit 1
-          fi
+            exit /b 1
+          )
 
       - name: Run application tests
         shell: cmd
@@ -68,7 +69,7 @@ jobs:
           )
 
       - name: Upload artifacts
-        # Критерий 3: Сохранение артефактов
+        shell: cmd
         if: always()
         uses: actions/upload-artifact@v4
         with:

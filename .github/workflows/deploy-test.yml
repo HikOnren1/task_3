@@ -16,16 +16,23 @@ jobs:
 
       - name: Create .env file from secrets
         shell: C:\Program Files\Git\bin\bash.exe {0}
-        # Критерий 3: Подстановка секретов в .env
+        env:
+          SECRET_DB_HOST: ${{ secrets.DB_HOST }}
+          SECRET_DB_PORT: ${{ secrets.DB_PORT }}
+          SECRET_DB_NAME: ${{ secrets.DB_NAME }}
+          SECRET_DB_USER: ${{ secrets.DB_USER }}
+          SECRET_DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          SECRET_APP_PORT: ${{ secrets.APP_PORT }}
         run: |
           echo "Creating .env file from GitHub Secrets..."
           cat > .env << EOF
-          DB_HOST=${{ secrets.DB_HOST }}
-          DB_PORT=${{ secrets.DB_PORT }}
-          DB_NAME=${{ secrets.DB_NAME }}
-          DB_USER=${{ secrets.DB_USER }}
-          DB_PASSWORD=${{ secrets.DB_PASSWORD }}
-          APP_PORT=${{ secrets.APP_PORT }}
+          DB_HOST=$SECRET_DB_HOST
+          DB_PORT=$SECRET_DB_PORT
+          DB_NAME=$SECRET_DB_NAME
+          DB_USER=$SECRET_DB_USER
+          DB_PASSWORD=$SECRET_DB_PASSWORD
+          APP_PORT=$SECRET_APP_PORT
+          COMPOSE_PROJECT_NAME=myapp
           EOF
           echo ".env file created successfully"
 
@@ -50,13 +57,17 @@ jobs:
 
       - name: Run application tests
         shell: C:\Program Files\Git\bin\bash.exe {0}
+        env:
+          SECRET_APP_PORT: ${{ secrets.APP_PORT }}
+          SECRET_DB_USER: ${{ secrets.DB_USER }}
+          SECRET_DB_NAME: ${{ secrets.DB_NAME }}
         run: |
           echo "1. Testing application and database connectivity..."
-          curl.exe -f http://localhost:${{ secrets.APP_PORT }}/health || exit 1
+          curl.exe -f http://localhost:$SECRET_APP_PORT/health || exit 1
           
           echo "2. Testing data consistency..."
-          DB_COUNT=$(docker compose exec -T db psql -U ${{ secrets.DB_USER }} -d ${{ secrets.DB_NAME }} -t -c "SELECT COUNT(*) FROM items;" | tr -d ' ')
-          WEB_COUNT=$(curl.exe -s http://localhost:${{ secrets.APP_PORT }}/api/items/count)
+          DB_COUNT=$(docker compose exec -T db psql -U $SECRET_DB_USER -d $SECRET_DB_NAME -t -c "SELECT COUNT(*) FROM items;" | tr -d ' ')
+          WEB_COUNT=$(curl.exe -s http://localhost:$SECRET_APP_PORT/api/items/count)
           
           echo "Database count: $DB_COUNT"
           echo "Web API count: $WEB_COUNT"
